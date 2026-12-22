@@ -217,9 +217,11 @@ fun HomeScreen(
         delay(300)
         menuOpen = false
     }
-    // Into the content of the tab on screen (the dock, or the grid's remembered card).
+    // Into the content of the tab on screen (the dock, or the grid's remembered card). True only
+    // if the focus really went there: a request on a list whose cards aren't laid out yet
+    // doesn't throw, it just lands nowhere, and the caller must try again.
     fun focusContent(): Boolean =
-        runCatching { (if (selectedTab == 0) dockFocus else gridFocus).requestFocus() }.isSuccess
+        runCatching { (if (selectedTab == 0) dockFocus else gridFocus).requestFocus() }.getOrDefault(false)
     // A tab picked in the menu: once its content is laid out, the focus goes into it.
     var contentFocusRequests by remember { mutableStateOf(0) }
     LaunchedEffect(contentFocusRequests) {
@@ -247,7 +249,7 @@ fun HomeScreen(
         repeat(if (onHub) 10 else 1) {
             if (onDock) return@repeat
             withFrameNanos { }
-            onDock = onHub && runCatching { dockFocus.requestFocus() }.isSuccess
+            onDock = onHub && runCatching { dockFocus.requestFocus() }.getOrDefault(false)
         }
         if (!onDock) runCatching { tabsFocus.requestFocus() }
     }
@@ -320,6 +322,12 @@ fun HomeScreen(
                     label = "tab",
                 ) { index ->
                     val shown = tabs.getOrNull(index)
+                    // Only the tab switched to answers to gridFocus. While the switch animates, the
+                    // tab being left is still composed: sharing the requester with it (System to
+                    // Apps, both grids) sent the focus into the outgoing grid, which then went away
+                    // with the focus in it, leaving nothing focused.
+                    val idleFocus = remember { FocusRequester() }
+                    val contentFocus = if (index == selectedTab) gridFocus else idleFocus
                     when {
                         shown == null -> Unit
                         // The first tab is a hub: widgets and a few favourites, nothing endless.
@@ -349,14 +357,14 @@ fun HomeScreen(
                             widgetsFocus = widgetsFocus,
                         )
                         shown is SourcesTab -> Box(Modifier.padding(top = HeaderHeight)) {
-                            SourcesGrid(shown.sources, cardSize, gridFocus, { runCatching { tabsFocus.requestFocus() } }, onOpenSource)
+                            SourcesGrid(shown.sources, cardSize, contentFocus, { runCatching { tabsFocus.requestFocus() } }, onOpenSource)
                         }
                         shown is AppsTab -> Box(Modifier.padding(top = HeaderHeight)) {
                             AppsGrid(
                                 shown.shortcuts, cardSize, showAppLabels, onLaunch, onGridLongPress,
                                 state = gridStates.getOrPut(shown.title) { LazyGridState() },
                                 memory = listMemory.getOrPut(shown.title) { FocusMemory() },
-                                focusRequester = gridFocus,
+                                focusRequester = contentFocus,
                                 onEdge = { runCatching { tabsFocus.requestFocus() } },
                             ) { focused = it }
                         }

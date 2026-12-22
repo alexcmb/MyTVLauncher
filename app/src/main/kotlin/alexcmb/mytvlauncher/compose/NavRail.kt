@@ -108,6 +108,10 @@ internal fun NavRail(
                     onOpenChange(false)
                 },
                 onSelect = { index ->
+                    // The pill takes the focus first, as for the settings: the row that had it
+                    // goes with the panel, and the focus must not be left nowhere while the new
+                    // tab is laid out. The home screen then moves it on into the tab.
+                    runCatching { pillFocus.requestFocus() }
                     onOpenChange(false)
                     onSelect(index)
                 },
