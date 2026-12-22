@@ -304,7 +304,16 @@ fun HomeScreen(
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer { alpha = contentAlpha }
-                    .focusProperties { canFocus = !contentHidden }
+                    // Only block focus while hidden: unconditionally setting `canFocus = !contentHidden`
+                    // turns `canFocus = true` when visible, which overrides `FocusGroup` (`Focusability.Never`)
+                    // on the first child group (`Hub`, `AppsGrid`, `SourcesGrid`) and makes `requestFocus()`
+                    // focus the grid container itself instead of entering it to focus a card.
+                    .focusProperties {
+                        if (contentHidden) {
+                            canFocus = false
+                            onEnter = { cancelFocusChange() }
+                        }
+                    }
             ) {
                 // The tab fills the screen: the hub uses all of it (its media card up top, its
                 // dock down below); the grids start under the header. Everything lines up on
